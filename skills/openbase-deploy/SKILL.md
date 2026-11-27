@@ -27,6 +27,17 @@ Openbase Cloud is a Heroku-style platform (PaaS). You connect a GitHub repositor
 
 Backend and frontend both deploy from the same GitHub push — there is no separate manual publish step and nothing to build or upload from your laptop.
 
+## Shared server pools (several Django apps on one server)
+
+A server pool hosts several Django apps. They do not deploy separately: every deploy of any app rebuilds one shared image containing every app on the pool, re-resolves all of their dependencies, runs `manage.py migrate` once, and restarts the whole pool. Each run takes roughly ten minutes, and a failure blocks every app on the pool, not only the one you deployed. Read this before adding an app to a pool or deploying to one.
+
+- **Pin dependency upper bounds in every app package** (`"somelib>=1.4,<2"`). The image re-resolves on every build, so an unpinned dependency picks up a new major release the next time anyone deploys anything to the pool, and one app's import error then fails the deploy for all of them.
+- **A failing deploy is usually not your app.** When the run fails at the deploy (migrate) step, read the traceback with `openbase logs -a <app> --errors -n 60` before doing anything else. The failing import is often another app's package. Fix it in that app's own repository (pin the dependency it drifted on), then redeploy. Never just retry: the same build fails the same way, and every failure sends failure emails and error-tracker alerts.
+- **Queue one run at a time.** Connecting a repository or adding a hostname already queues a config sync. Wait for its outcome with `openbase releases -a <app>` instead of queuing a manual deploy behind it.
+- **Django apps get no default hostname.** Add one in the dashboard. On a pool whose DNS Openbase manages, only the generated Openbase names are accepted (the dashboard offers them); use a custom domain only on a pool with manual DNS. Until a run applies the hostname, requests to it return HTTP 400 (the host is not yet in `ALLOWED_HOSTS`).
+- **Config vars and secrets are shared by every app on the pool.** Before adding an API key, check whether the pool already has one (`openbase config get -a <another app on the pool> KEY`), and prefix keys that must differ per app with the app's name.
+- **Each app's URLs mount under `/api/<package name>/`**, and `/` on a hostname serves only a frontend attached to the app. A Django-only app is reached at `https://<hostname>/api/<package name>/`.
+
 ## `openbase` CLI
 
 Install and sign in:
@@ -80,7 +91,7 @@ Add `--json` to most commands for scripting. Anything not covered by a first-cla
 ## Troubleshooting a deploy
 
 - **Deploy didn't start after a push** — confirm the app is connected to the right repository and branch, and that the push landed on that branch.
-- **Build failed** — inspect `openbase releases -a <app>` or wait for the exact commit with `openbase releases wait`; its failure summary reports the release error. `openbase logs` contains application runtime logs, not build progress. Backend build failures are usually a missing dependency; frontend failures are usually a wrong build command, app root, or output directory in the frontend settings.
+- **Build failed** — on a shared server pool, see "Shared server pools" above first. Otherwise inspect `openbase releases -a <app>` or wait for the exact commit with `openbase releases wait`; its failure summary reports the release error. `openbase logs` contains application runtime logs, not build progress. Backend build failures are usually a missing dependency; frontend failures are usually a wrong build command, app root, or output directory in the frontend settings.
 - **App runs but returns errors** — check `openbase config get -a <app> KEY...` for the config vars you expect (missing keys are reported and exit non-zero), and the runtime logs.
 - **Frontend loads but can't reach the API / CORS errors** — the frontend is pointed at the wrong API origin or a hostname isn't attached; check the app's hostnames in the dashboard.
 - **Deploy blocked or throttled** — check `openbase usage`; you may have hit the monthly spend limit.
