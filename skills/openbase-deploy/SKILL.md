@@ -13,7 +13,7 @@ Openbase Cloud is a Heroku-style platform (PaaS). You connect a GitHub repositor
 - **App** — a deployed backend and/or frontend, addressed by name.
 - **Deploy (release)** — one build+release of an app. Triggered by a push to the connected GitHub branch (or re-run from the dashboard). Each deploy produces a numbered release you can inspect or roll back to.
 - **Config vars / secrets** — environment variables for the app. Secret values are write-only: you can set them, but they are never displayed back.
-- **Collaborator** — a user invited to an app's server pool. Collaborators can deploy and manage config vars/secrets for the pool's apps; only the owner manages collaborator access (`openbase access`, or the pool page in the dashboard).
+- **Collaborator** — a user invited to an app. A Django app is shared with its whole server pool: collaborators can deploy and manage config vars/secrets for the pool's apps. A Next.js or static site app is shared on its own: collaborators can deploy it, read its logs and manage its config vars, while its settings, repository and domains stay with the owner. Only the owner manages collaborator access (`openbase access`, or the pool page in the dashboard).
 - **Hostname** — a domain the app serves on (an Openbase subdomain by default; custom domains can be added).
 - **Usage / spend** — deployments accrue metered spend against your account's monthly limit; see `openbase usage` or the dashboard.
 
@@ -91,7 +91,7 @@ Add `--json` to most commands for scripting. Anything not covered by a first-cla
 ## Troubleshooting a deploy
 
 - **Deploy didn't start after a push** — confirm the app is connected to the right repository and branch, and that the push landed on that branch.
-- **Build failed** — on a shared server pool, see "Shared server pools" above first. Otherwise inspect `openbase releases -a <app>` or wait for the exact commit with `openbase releases wait`; its failure summary reports the release error. `openbase logs` contains application runtime logs, not build progress. Backend build failures are usually a missing dependency; frontend failures are usually a wrong build command, app root, or output directory in the frontend settings.
+- **Build failed** — on a shared server pool, see "Shared server pools" above first. Otherwise inspect `openbase releases -a <app>` or wait for the exact commit with `openbase releases wait`; its failure summary reports the release error. For a Django app, `openbase logs` contains application runtime logs, not build progress. For a Next.js app, a failed release names its build number and `openbase logs -a <app> --build latest` (or `--build <number>`) prints that build's log. Backend build failures are usually a missing dependency; frontend failures are usually a wrong build command, app root, or output directory in the frontend settings.
 - **App runs but returns errors** — check `openbase config get -a <app> KEY...` for the config vars you expect (missing keys are reported and exit non-zero), and the runtime logs.
 - **Frontend loads but can't reach the API / CORS errors** — the frontend is pointed at the wrong API origin or a hostname isn't attached; check the app's hostnames in the dashboard.
 - **Deploy blocked or throttled** — check `openbase usage`; you may have hit the monthly spend limit.
